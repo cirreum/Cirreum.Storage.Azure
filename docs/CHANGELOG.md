@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.7] - 2026-12-14
+
 ### Fixed
 
 - The package no longer requires the ASP.NET Core shared framework. It declared a reference to
