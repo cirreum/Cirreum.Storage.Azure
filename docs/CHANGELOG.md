@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The package no longer requires the ASP.NET Core shared framework. It declared a reference to
+  `Microsoft.AspNetCore.App` and used nothing from it, which made every application that
+  referenced it depend on the ASP.NET Core runtime.
+
+### Updated
+
+- Updated NuGet packages (.NET 10.0.16 security servicing wave).
+
 ## [1.1.6] - 2026-11-29
 
 ### Updated
