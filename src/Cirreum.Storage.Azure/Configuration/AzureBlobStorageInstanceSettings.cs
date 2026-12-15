@@ -26,13 +26,14 @@ public class AzureBlobStorageInstanceSettings
 	/// </remarks>
 	internal Uri? ServiceUri { get; private set; }
 
-	/// <inheritdoc/>
+	/// <summary>
+	/// Sets the <see cref="ServiceProviderInstanceSettings.ConnectionString"/> to the specified
+	/// <paramref name="rawValue"/>, and the <see cref="ServiceUri"/> when the value is an absolute URI.
+	/// </summary>
+	/// <param name="rawValue">The blob service URI or a key-based connection string.</param>
 	public override void ParseConnectionString(string rawValue) {
-		if (Uri.TryCreate(rawValue, UriKind.Absolute, out var uri)) {
-			this.ServiceUri = uri;
-			return;
-		}
 		this.ConnectionString = rawValue;
+		this.ServiceUri = Uri.TryCreate(rawValue, UriKind.Absolute, out var uri) ? uri : null;
 	}
 
 }

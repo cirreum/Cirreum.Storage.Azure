@@ -17,9 +17,9 @@ internal static class BlobStorageRegistrationExtensions {
 			string serviceKey,
 			AzureBlobStorageInstanceSettings settings) {
 
-		// Mirrors the client construction below: a non-empty connection string is key-based
-		// authentication, which a Credential block cannot apply to.
-		if (!string.IsNullOrEmpty(settings.ConnectionString) && settings.Credential is not null) {
+		// Mirrors the client construction below: without a service URI the connection value is
+		// key-based authentication, which a Credential block cannot apply to.
+		if (settings.ServiceUri is null && settings.Credential is not null) {
 			throw new InvalidOperationException(
 				"A Credential block is configured but the connection value is a key-based connection string. " +
 				"Identity-based authentication requires the blob service URI as the connection value.");
@@ -41,9 +41,9 @@ internal static class BlobStorageRegistrationExtensions {
 		this AzureBlobStorageInstanceSettings settings) {
 
 		return new AzureBlobStorageClient(
-			!string.IsNullOrEmpty(settings.ConnectionString)
-			? new BlobServiceClient(settings.ConnectionString, settings.ClientOptions)
-			: new BlobServiceClient(settings.ServiceUri, settings.GetCredential(), settings.ClientOptions)
+			settings.ServiceUri is not null
+			? new BlobServiceClient(settings.ServiceUri, settings.GetCredential(), settings.ClientOptions)
+			: new BlobServiceClient(settings.ConnectionString, settings.ClientOptions)
 		);
 
 	}

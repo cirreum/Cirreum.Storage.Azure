@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A blob service URL is now accepted as the connection value. Registration previously failed with
+  "The 'ConnectionString' is missing" when the URL came from a secrets provider or the
+  `ConnectionStrings` section, so identity-based authentication could not be used. A URL set on the
+  instance itself was treated as a key-based connection string, which failed when the client was
+  created, or at startup when a `Credential` block was configured.
+
 ## [1.1.7] - 2026-12-14
 
 ### Fixed
