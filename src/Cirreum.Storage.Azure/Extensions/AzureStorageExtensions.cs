@@ -5,57 +5,55 @@ using Cirreum.Storage;
 
 internal static class AzureStorageExtensions {
 
-	public static BlobRequestConditions AsAzureBlobRequestConditions(
-		this RequestBlobConditions conditions) {
-
-		BlobRequestConditions requestCondition = new();
-
-		requestCondition.WithAzureRequestConditions(conditions);
-
-		if (string.IsNullOrWhiteSpace(conditions.LeaseId) is false) {
-			conditions.LeaseId = conditions.LeaseId;
+	public static void EnsureKnown(BlobConditions conditions) {
+		if (conditions.GetType() != typeof(BlobConditions) && conditions is not AzureBlobConditions) {
+			throw new NotSupportedException(
+				$"The conditions type {conditions.GetType().Name} is not supported by Azure Blob Storage. " +
+				$"Use {nameof(BlobConditions)} or {nameof(AzureBlobConditions)}.");
 		}
-		if (string.IsNullOrWhiteSpace(conditions.TagConditions) is false) {
-			conditions.TagConditions = conditions.TagConditions;
-		}
-
-		return requestCondition;
-
 	}
 
-	public static RequestConditions AsAzureRequestConditions(
-		this BlobConditions conditions) {
-		RequestConditions requestConditions = new();
-		requestConditions.WithAzureRequestConditions(conditions);
-		return requestConditions;
-	}
-	public static void WithAzureRequestConditions(
-		this RequestConditions requestConditions, BlobConditions conditions) {
-
-		if (string.IsNullOrWhiteSpace(conditions.IfMatch) is false) {
-			requestConditions.IfMatch = new(conditions.IfMatch);
+	public static BlobRequestConditions? AsAzureBlobRequestConditions(this BlobConditions? conditions) {
+		if (conditions is null) {
+			return null;
 		}
-
-		if (string.IsNullOrWhiteSpace(conditions.IfNoneMatch) is false) {
-			requestConditions.IfNoneMatch = new(conditions.IfNoneMatch);
+		EnsureKnown(conditions);
+		BlobRequestConditions result = new() {
+			IfMatch = AsETag(conditions.IfMatch),
+			IfNoneMatch = AsETag(conditions.IfNoneMatch),
+			IfModifiedSince = conditions.IfModifiedSince,
+			IfUnmodifiedSince = conditions.IfUnmodifiedSince,
+		};
+		if (conditions is AzureBlobConditions azure) {
+			result.LeaseId = NullIfBlank(azure.LeaseId);
+			result.TagConditions = NullIfBlank(azure.TagConditions);
 		}
-
-		if (conditions.IfModifiedSince.HasValue) {
-			requestConditions.IfModifiedSince = conditions.IfModifiedSince;
-		}
-
-		if (conditions.IfUnmodifiedSince.HasValue) {
-			requestConditions.IfUnmodifiedSince = conditions.IfUnmodifiedSince;
-		}
-
+		return result;
 	}
 
-	public static Azure.Storage.StorageTransferOptions AsAzureTransferOptions(
-		this TransferOptions options) {
+	public static BlobLeaseRequestConditions? AsAzureLeaseRequestConditions(this BlobConditions? conditions) {
+		if (conditions is null) {
+			return null;
+		}
+		EnsureKnown(conditions);
+		var azure = conditions as AzureBlobConditions;
+		if (!string.IsNullOrWhiteSpace(azure?.LeaseId)) {
+			throw new NotSupportedException("A lease id is not a condition of a lease operation.");
+		}
 		return new() {
-			InitialTransferSize = options.InitialTransferLength,
-			MaximumConcurrency = options.MaximumConcurrency,
+			IfMatch = AsETag(conditions.IfMatch),
+			IfNoneMatch = AsETag(conditions.IfNoneMatch),
+			IfModifiedSince = conditions.IfModifiedSince,
+			IfUnmodifiedSince = conditions.IfUnmodifiedSince,
+			TagConditions = NullIfBlank(azure?.TagConditions),
+		};
+	}
+
+	public static Azure.Storage.StorageTransferOptions AsAzureTransferOptions(this TransferOptions options) {
+		return new() {
+			InitialTransferSize = options.InitialTransferSize,
 			MaximumTransferSize = options.MaximumTransferSize,
+			MaximumConcurrency = options.MaximumConcurrency,
 		};
 	}
 
@@ -65,13 +63,7 @@ internal static class AzureStorageExtensions {
 			return null;
 		}
 		return new() {
-			ChecksumAlgorithm = options.ChecksumAlgorithm switch {
-				StorageChecksumAlgorithm.None => Azure.Storage.StorageChecksumAlgorithm.None,
-				StorageChecksumAlgorithm.Auto => Azure.Storage.StorageChecksumAlgorithm.Auto,
-				StorageChecksumAlgorithm.StorageCrc64 => Azure.Storage.StorageChecksumAlgorithm.StorageCrc64,
-				StorageChecksumAlgorithm.MD5 => Azure.Storage.StorageChecksumAlgorithm.MD5,
-				_ => throw new NotImplementedException()
-			}
+			ChecksumAlgorithm = AsAzureChecksum(options.ChecksumAlgorithm)
 		};
 	}
 
@@ -80,15 +72,33 @@ internal static class AzureStorageExtensions {
 		if (options is null) {
 			return null;
 		}
+		// A download to a file or a stream never hands the checksum to the caller, so Azure must check it.
+		if (!options.AutoValidateChecksum && options.ChecksumAlgorithm is not StorageChecksumAlgorithm.None) {
+			throw new NotSupportedException(
+				"Azure Blob Storage validates the checksum of a download to a file or a stream itself, so " +
+				$"{nameof(TransferValidationOptions.AutoValidateChecksum)} cannot be false.");
+		}
 		return new() {
-			ChecksumAlgorithm = options.ChecksumAlgorithm switch {
-				StorageChecksumAlgorithm.None => Azure.Storage.StorageChecksumAlgorithm.None,
-				StorageChecksumAlgorithm.Auto => Azure.Storage.StorageChecksumAlgorithm.Auto,
-				StorageChecksumAlgorithm.StorageCrc64 => Azure.Storage.StorageChecksumAlgorithm.StorageCrc64,
-				StorageChecksumAlgorithm.MD5 => Azure.Storage.StorageChecksumAlgorithm.MD5,
-				_ => throw new NotImplementedException()
-			}
+			ChecksumAlgorithm = AsAzureChecksum(options.ChecksumAlgorithm)
 		};
 	}
+
+	private static Azure.Storage.StorageChecksumAlgorithm AsAzureChecksum(StorageChecksumAlgorithm algorithm) {
+		return algorithm switch {
+			StorageChecksumAlgorithm.Auto => Azure.Storage.StorageChecksumAlgorithm.Auto,
+			StorageChecksumAlgorithm.None => Azure.Storage.StorageChecksumAlgorithm.None,
+			StorageChecksumAlgorithm.MD5 => Azure.Storage.StorageChecksumAlgorithm.MD5,
+			_ => throw new ArgumentOutOfRangeException(nameof(algorithm), algorithm, null)
+		};
+	}
+
+	private static ETag? AsETag(string? value) {
+		if (string.IsNullOrWhiteSpace(value)) {
+			return null;
+		}
+		return value == "*" ? ETag.All : new ETag(value);
+	}
+
+	private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
 }

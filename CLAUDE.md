@@ -16,6 +16,13 @@ dotnet build -c Release
 dotnet clean
 ```
 
+### Test Commands
+```bash
+dotnet test tests/Cirreum.Storage.Azure.Tests.slnx
+```
+`AzureBlobStorageRequestTests` records the requests of the real client (`RecordingStorage`).
+`AzureBlobStorageAzuriteTests` needs Azurite (`npm install -g azurite`): `AzuriteFixture` starts it on a free port.
+
 ### Package Commands
 ```bash
 # Create NuGet package
@@ -27,11 +34,13 @@ dotnet pack -c Release
 
 ## Project Architecture
 
-This is a .NET 10.0 Azure Blob Storage client library that implements the Cirreum Storage abstraction pattern. The project follows Cirreum's service provider registration pattern for cloud storage implementations.
+This is a .NET 11.0 Azure Blob Storage client library that implements the Cirreum Storage abstraction pattern. The project follows Cirreum's service provider registration pattern for cloud storage implementations.
 
 ### Core Components
 
 - **AzureBlobStorageClient**: Main implementation of `ICloudStorageClient` interface, wraps Azure's `BlobServiceClient`
+- **AzureBlobLeaseExtensions**: Blob leases, as C# 14 extension members on `CloudStorageContext`. A leased context uses `LeasedBlobStorageClient`, which wraps the normal client and adds the lease id to changes of that blob
+- **AzureBlobConditions**: `BlobConditions` with `LeaseId` and `TagConditions`. Any other derived type throws `NotSupportedException`
 - **AzureBlobStorageRegistrar**: Service provider registrar following Cirreum's auto-registration pattern
 - **Configuration**: Settings classes for connection strings, URIs, and health check options
 - **Extensions**: Registration and conversion utilities for dependency injection setup
@@ -47,15 +56,14 @@ This is a .NET 10.0 Azure Blob Storage client library that implements the Cirreu
 
 ### Dependencies
 
-- Azure.Storage.Blobs (12.26.0)
-- Azure.Identity (1.17.1) 
-- Cirreum.Storage (1.0.102) - Core storage abstractions
-- Cirreum.ServiceProvider (1.0.2) - Registration framework
-- Microsoft.AspNetCore.App - Framework reference
+- Azure.Storage.Blobs (12.30.2)
+- Azure.Identity (1.21.0)
+- Cirreum.Storage (2.0) - Core storage abstractions
+- Cirreum.ServiceProvider (2.0) - Registration framework
 
 ### Build Configuration
 
-- Targets .NET 10.0
+- Targets .NET 11.0
 - Uses build props files in `/build/` for shared configuration
 - Supports CI/CD detection and local development versioning
-- InternalsVisibleTo configured for test assemblies in local builds only
+- Tests use the public surface only

@@ -86,6 +86,6 @@ internal static class BlobStorageRegistrationExtensions {
 		var env = serviceProvider.GetRequiredService<IHostEnvironment>();
 		var cache = serviceProvider.GetRequiredService<IMemoryCache>();
 		var client = serviceProvider.GetRequiredKeyedService<ICloudStorageClient>(serviceKey);
-		return new AzureBlobStorageHealthCheck(client, env.IsProduction(), cache, settings.HealthOptions ?? new());
+		return new AzureBlobStorageHealthCheck(serviceKey, client, env.IsProduction(), cache, settings.HealthOptions ?? new());
 	}
 }

@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking
+
+- Targets `net11.0` only. `net10.0` applications stay on 1.x. See [MIGRATION-v2.md](MIGRATION-v2.md).
+- Implements the `Cirreum.Storage` 2.0 contract. Leases left the contract: they are extension members of this
+  package on `CloudStorageContext`. `RequestBlobConditions` is now `AzureBlobConditions`.
+- Conditions of a type this package does not know throw `NotSupportedException`, before any request.
+- A download with `AutoValidateChecksum = false` throws `NotSupportedException`. Azure checks the checksum of a
+  download to a file or a stream itself, so the setting was ignored.
+- `AzureBlobStorageHealthCheck` takes the instance's service key first.
+
+### Added
+
+- `AcquireLeaseAsync` returns a context that makes every change to the blob under the lease. `WithLease`,
+  `RenewLeaseAsync`, `ReleaseLeaseAsync`, `BreakLeaseAsync` and `LeaseId` go with it.
+- `AzureBlobConditions`, with `LeaseId` and `TagConditions`.
+- `ListBlobsAsync`, `DownloadStreamAsync`, `UploadBlobOptions.ContentType`, conditions on `DeleteBlobAsync`, and a
+  `CancellationToken` on `CreateIfNotExistsAsync` and `DeleteContainerAsync`.
+
+### Fixed
+
+- `LeaseId` and `TagConditions` are sent. They were dropped, so a write meant only for matching tags happened always,
+  and a write to a leased blob was refused.
+- Renewing and releasing a lease use its id. They used a new random id, which the service refused.
+- `InitialTransferSize` above 2 GB is accepted. It threw `OverflowException`.
+- An upload with metadata and `overwrite: false` is one request, so a failure cannot leave a blob without its metadata.
+- `DeleteContainerAsync` succeeds for a container that does not exist.
+- Each instance has its own health result. Two instances on one account shared one, so a failing container could show
+  as healthy. A cancelled health check no longer releases a lock it never took.
+
 ## [1.1.8] - 2026-12-15
 
 ### Fixed

@@ -19,7 +19,8 @@
 - **Flexible Authentication**: Supports both connection strings and URI-based configuration with DefaultAzureCredential
 - **Health Monitoring**: Built-in health checks with configurable options and memory caching
 - **Multi-tenant Support**: Keyed service registration for multiple storage accounts
-- **Comprehensive Operations**: Full blob lifecycle management including upload, download, metadata, tags, and leasing
+- **Comprehensive Operations**: Full blob lifecycle management including upload, download, listing, metadata and tags
+- **Blob Leases and Tag Conditions**: What only Azure has, offered on top of the storage contract
 
 ## Installation
 
@@ -61,26 +62,49 @@ var app = builder.Build();
 ### Usage
 
 ```csharp
-public class FileService
-{
-    private readonly ICloudStorageClient _storageClient;
+public class FileService(ICloudStorageClient storage) {
 
-    public FileService(ICloudStorageClient storageClient)
-    {
-        _storageClient = storageClient;
+    public async Task<string?> UploadFileAsync(string containerId, string fileName, string filePath) {
+        var container = storage.UseContainer(containerId);
+        await container.CreateIfNotExistsAsync();
+        return await container.WithBlob(fileName).UploadFileAsync(filePath, overwrite: true);
     }
 
-    public async Task<string?> UploadFileAsync(string containerId, string fileName, string filePath)
-    {
-        await _storageClient.CreateIfNotExistsAsync(containerId);
-        return await _storageClient.UploadFileAsync(containerId, fileName, filePath, overwrite: true);
-    }
+    public Task<bool> FileExistsAsync(string containerId, string fileName)
+        => storage.UseContainer(containerId).WithBlob(fileName).ExistsAsync();
 
-    public async Task<bool> FileExistsAsync(string containerId, string fileName)
-    {
-        return await _storageClient.ExistsAsync(containerId, fileName);
-    }
 }
+```
+
+### Leases
+
+A lease keeps other writers off a blob. `AcquireLeaseAsync` returns a new context that makes every change to that
+blob under the lease; the context it is called on does not change.
+
+```csharp
+var blob = storage.UseContainer("reports").WithBlob("daily.csv");
+
+var leased = await blob.AcquireLeaseAsync(TimeSpan.FromSeconds(30));
+await leased.UploadFileAsync(path, overwrite: true);   // sent with the lease id
+await leased.RenewLeaseAsync();
+await leased.ReleaseLeaseAsync();                      // changes through `leased` now throw
+```
+
+- `leased.LeaseId` is the id; `blob.WithLease(id)` uses a lease acquired before, such as in another process.
+- `BreakLeaseAsync` ends a lease whoever holds it.
+- `Timeout.InfiniteTimeSpan` acquires a lease that lasts until it is released or broken.
+- Leases need a client of this package: another provider's client throws `NotSupportedException`.
+
+### Azure Conditions
+
+`AzureBlobConditions` adds `LeaseId` and `TagConditions` to `BlobConditions`, and can be passed wherever conditions
+are taken:
+
+```csharp
+await blob.SetMetaDataAsync(metadata, new AzureBlobConditions { TagConditions = "\"status\" = 'ready'" });
+```
+
+Another type derived from `BlobConditions` throws `NotSupportedException`, before any request is sent.
 
 ## Advanced Configuration
 

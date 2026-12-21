@@ -12,15 +12,17 @@ using System.Threading;
 /// <remarks>
 /// Creates new instance of Azure Blob Storage health check.
 /// </remarks>
+/// <param name="serviceKey">The key of the instance, which keeps its health result apart from other instances.</param>
 /// <param name="client">
 /// The <see cref="BlobServiceClient"/> used to perform Azure Blob Storage operations.
 /// Azure SDK recommends treating clients as singletons <see href="https://devblogs.microsoft.com/azure-sdk/lifetime-management-and-thread-safety-guarantees-of-azure-sdk-net-clients/"/>,
 /// so this should be the exact same instance used by other parts of the application.
 /// </param>
 /// <param name="isProduction"><see langword="true"/> when running in production; otherwise <see langword="false"/>.</param>
-/// <param name="memoryCache"></param>
+/// <param name="memoryCache">The cache the result is kept in.</param>
 /// <param name="options">Optional settings used by the health check.</param>
 public sealed class AzureBlobStorageHealthCheck(
+	string serviceKey,
 	ICloudStorageClient client,
 	bool isProduction,
 	IMemoryCache memoryCache,
@@ -28,7 +30,7 @@ public sealed class AzureBlobStorageHealthCheck(
 ) : IServiceProviderHealthCheck<AzureBlobStorageHealthCheckOptions>
   , IDisposable {
 
-	private readonly string _cacheKey = $"_storage_health_{client.AccountName.ToLowerInvariant()}";
+	private readonly string _cacheKey = $"_azure_blob_storage_health_{serviceKey}";
 	private readonly TimeSpan _cacheDuration = options.CachedResultTimeout ?? TimeSpan.FromSeconds(60);
 	private readonly TimeSpan _failureCacheDuration = TimeSpan.FromSeconds(Math.Max(35, (options.CachedResultTimeout ?? TimeSpan.FromSeconds(60)).TotalSeconds / 2));
 	private readonly bool _cacheDisabled = (options.CachedResultTimeout is null || options.CachedResultTimeout.Value.TotalSeconds == 0);
@@ -45,9 +47,9 @@ public sealed class AzureBlobStorageHealthCheck(
 			return cachedResult;
 		}
 
-		try {
+		await _semaphore.WaitAsync(cancellationToken);
 
-			await _semaphore.WaitAsync(cancellationToken);
+		try {
 
 			// Double-check after acquiring semaphore
 			if (memoryCache.TryGetValue(_cacheKey, out cachedResult)) {
